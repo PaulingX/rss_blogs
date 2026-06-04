@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>About · Independent Blog Times</title>
+    <link rel="icon" href="/static/logo.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Source+Serif+4:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body class="bg-paper text-ink">
+    <header class="border-b border-ink/20">
+      <div class="mx-auto max-w-6xl px-6 py-6">
+        <div class="text-xs uppercase tracking-[0.4em] text-ink/70">
+          Independent Blogger Club
+        </div>
+        <h1 class="mt-2 font-display text-4xl leading-tight md:text-6xl">
+          <a href="/" class="hover:underline">Independent Blog Times</a>
+        </h1>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-3xl px-6 pb-16 pt-10">
+      <article class="space-y-6 text-base leading-8">
+        <p>
+          Independent Blog Times 聚合中文独立博客的最新 RSS 更新。博客清单来自
+          <a
+            href="https://github.com/timqian/chinese-independent-blogs"
+            class="underline underline-offset-4"
+            target="_blank"
+            rel="noopener noreferrer"
+            >chinese-independent-blogs</a
+          >，本站只保存文章标题、链接、发布时间、博客名与 RSS 地址，用于轻量展示最新动态。
+        </p>
+        <p>
+          这个页面保留纸面报刊的阅读节奏：标题清晰、信息密度适中、链接直接跳转原文。文章版权与内容归原作者所有，本站不缓存全文。
+        </p>
+
+        <h2 class="pt-4 text-xl font-semibold uppercase tracking-[0.2em]">
+          FAQ
+        </h2>
+        <ol class="list-decimal space-y-4 pl-6">
+          <li>
+            <p class="font-semibold">如何加入收录？</p>
+            <p>
+              按照
+              <a
+                href="https://github.com/timqian/chinese-independent-blogs"
+                class="underline underline-offset-4"
+                target="_blank"
+                rel="noopener noreferrer"
+                >chinese-independent-blogs</a
+              >
+              的说明提交博客与 RSS。清单同步后，本站会在后续采集中读取。
+            </p>
+          </li>
+          <li>
+            <p class="font-semibold">为什么某些文章没有显示？</p>
+            <p>
+              采集程序会跳过没有标题、链接、发布时间或发布时间超出采集窗口的 RSS 条目，也会忽略暂时无法访问的 feed。失败不会影响其他站点的更新。
+            </p>
+          </li>
+          <li>
+            <p class="font-semibold">数据多久更新？</p>
+            <p>
+              服务启动后会先立即采集一次，之后每
+              <span id="crawl-interval-label">读取配置中</span>
+              自动采集一次。部署者可以通过环境变量调整采集间隔，也可以调用后台接口手动触发。
+            </p>
+          </li>
+          <li>
+            <p class="font-semibold">会采集多久以前的文章？</p>
+            <p>
+              当前只采集最近
+              <span id="crawl-recent-days-label">读取配置中</span>
+              内发布的文章，列表也按文章发布时间倒序展示。
+            </p>
+          </li>
+        </ol>
+      </article>
+    </main>
+
+    <footer class="border-t border-ink/10">
+      <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-6 text-xs text-ink/60">
+        <span>Independent Blog Times</span>
+        <span>
+          Build on
+          <a
+            href="https://github.com/timqian/chinese-independent-blogs"
+            class="underline underline-offset-4"
+            target="_blank"
+            rel="noopener noreferrer"
+            >chinese-independent-blogs</a
+          >
+        </span>
+      </div>
+    </footer>
+    <script>
+      function formatInterval(minutes) {
+        if (!Number.isFinite(minutes) || minutes <= 0) return "按配置时间";
+        if (minutes % 1440 === 0) return `${minutes / 1440} 天`;
+        if (minutes % 60 === 0) return `${minutes / 60} 小时`;
+        return `${minutes} 分钟`;
+      }
+
+      async function loadConfig() {
+        const label = document.getElementById("crawl-interval-label");
+        try {
+          const response = await fetch("/api/config", { cache: "no-store" });
+          if (!response.ok) throw new Error("config request failed");
+          const config = await response.json();
+          label.textContent = formatInterval(Number(config.crawlIntervalMinutes));
+          const recentDays = document.getElementById("crawl-recent-days-label");
+          recentDays.textContent = `${Number(config.crawlRecentDays) || 10} 天`;
+        } catch {
+          label.textContent = "按配置时间";
+          document.getElementById("crawl-recent-days-label").textContent = "配置天数";
+        }
+      }
+
+      loadConfig();
+    </script>
+  </body>
+</html>

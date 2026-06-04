@@ -1,0 +1,6 @@
+asyncpg>=0.30,<1
+fastapi-slim==0.111.0
+feedparser==6.0.11
+httpx==0.27.0
+pydantic-settings==2.2.1
+uvicorn==0.29.0

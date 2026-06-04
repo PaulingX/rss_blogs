@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Independent Blog Times">
+  <rect width="256" height="256" fill="#f5f2ea"/>
+  <rect x="32" y="34" width="192" height="188" fill="none" stroke="#111111" stroke-width="10"/>
+  <path d="M58 74h140M58 108h140M58 142h74M58 176h112" stroke="#111111" stroke-width="12" stroke-linecap="square"/>
+</svg>

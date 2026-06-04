@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    env_file:
+      - .env
+    environment:
+      PAGE_SIZE: ${PAGE_SIZE:-20}
+      CRAWL_INTERVAL_MINUTES: ${CRAWL_INTERVAL_MINUTES:-360}
+      RSS_CONCURRENCY: ${RSS_CONCURRENCY:-8}
+      RSS_TIMEOUT_SECONDS: ${RSS_TIMEOUT_SECONDS:-15}
+      CRAWL_RECENT_DAYS: ${CRAWL_RECENT_DAYS:-10}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

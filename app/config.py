@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pydantic import Field
+from pydantic import computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +25,12 @@ class Settings(BaseSettings):
     rss_concurrency: int = Field(default=8, alias="RSS_CONCURRENCY")
     rss_timeout_seconds: float = Field(default=15.0, alias="RSS_TIMEOUT_SECONDS")
     crawl_recent_days: int = Field(default=10, alias="CRAWL_RECENT_DAYS")
+    filter_blogs: str = Field(default="", alias="FILTER_BLOGS")
+
+    @computed_field
+    @property
+    def filtered_blogs(self) -> list[str]:
+        return [item.strip() for item in self.filter_blogs.split(",") if item.strip()]
 
 
 @lru_cache

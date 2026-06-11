@@ -7,6 +7,9 @@ const leftColumn = document.getElementById("column-left");
 const rightColumn = document.getElementById("column-right");
 const lastUpdated = document.getElementById("last-updated");
 const emptyState = document.getElementById("empty-state");
+const searchForm = document.getElementById("search-form");
+const searchInput = document.getElementById("search-input");
+const searchClear = document.getElementById("search-clear");
 
 let currentItems = [];
 
@@ -117,9 +120,19 @@ function getPageFromUrl() {
   return Number.isFinite(page) && page > 0 ? page : 1;
 }
 
-function setPageInUrl(page) {
+function getSearchFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  return (params.get("q") || "").trim();
+}
+
+function setPageInUrl(page, search) {
   const params = new URLSearchParams(window.location.search);
   params.set("page", String(page));
+  if (search) {
+    params.set("q", search);
+  } else {
+    params.delete("q");
+  }
   const nextUrl = `${window.location.pathname}?${params.toString()}`;
   window.history.replaceState({}, "", nextUrl);
 }
@@ -134,8 +147,14 @@ function updatePager(page, totalPages) {
 
 async function loadPage(page = 1) {
   try {
+    const search = searchInput.value.trim();
     lastUpdated.textContent = "正在读取最新文章...";
-    const response = await fetch(`/api/posts?page=${page}&pageSize=20`, {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: "20",
+    });
+    if (search) params.set("q", search);
+    const response = await fetch(`/api/posts?${params.toString()}`, {
       cache: "no-store",
     });
     if (!response.ok) {
@@ -147,7 +166,7 @@ async function loadPage(page = 1) {
 
     const totalPages = Number(data.totalPages) || 1;
     updatePager(Number(data.page) || page, totalPages);
-    setPageInUrl(Number(data.page) || page);
+    setPageInUrl(Number(data.page) || page, search);
 
     const latestPost = pickLatestDate(currentItems, "createdat");
     if (latestPost) {
@@ -178,5 +197,16 @@ pageNext.addEventListener("click", () => {
   loadPage(page + 1);
 });
 
+searchForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadPage(1);
+});
+
+searchClear.addEventListener("click", () => {
+  searchInput.value = "";
+  loadPage(1);
+});
+
 const visitedLinks = loadVisitedLinks();
+searchInput.value = getSearchFromUrl();
 loadPage(getPageFromUrl());

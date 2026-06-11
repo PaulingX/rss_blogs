@@ -76,21 +76,85 @@ async def insert_posts(
     return inserted
 
 
-async def list_posts(connection: asyncpg.Connection, page: int, page_size: int) -> dict:
+async def list_posts(
+    connection: asyncpg.Connection,
+    page: int,
+    page_size: int,
+    search: str = "",
+) -> dict:
     page = max(page, 1)
     page_size = min(max(page_size, 1), 100)
-    total = await connection.fetchval("SELECT COUNT(*) FROM posts WHERE published_at <= NOW()")
-    rows = await connection.fetch(
-        """
-        SELECT id, title, link, rss_url, blog_name, published_at, crawled_at
-        FROM posts
-        WHERE published_at <= NOW()
-        ORDER BY published_at DESC, id DESC
-        LIMIT $1 OFFSET $2
-        """,
-        page_size,
-        (page - 1) * page_size,
-    )
+    search = search.strip()
+
+    if search:
+        total = await connection.fetchval(
+            """
+            SELECT COUNT(*)
+            FROM posts
+            WHERE published_at <= NOW()
+              AND ($1 = '' OR title ILIKE '%' || $1 || '%')
+            """,
+            search,
+        )
+        rows = await connection.fetch(
+            """
+            SELECT id, title, link, rss_url, blog_name, published_at, crawled_at
+            FROM posts
+            WHERE published_at <= NOW()
+              AND ($1 = '' OR title ILIKE '%' || $1 || '%')
+            ORDER BY published_at DESC, id DESC
+            LIMIT $2 OFFSET $3
+            """,
+            search,
+            page_size,
+            (page - 1) * page_size,
+        )
+    else:
+        rows = await connection.fetch(
+            """
+            WITH stats AS (
+                SELECT COALESCE((SELECT total_visible_posts FROM post_stats WHERE id = 1), 0) AS total
+            ),
+            page_posts AS (
+                SELECT id, title, link, rss_url, blog_name, published_at, crawled_at
+                FROM posts
+                WHERE published_at <= NOW()
+                ORDER BY published_at DESC, id DESC
+                LIMIT $1 OFFSET $2
+            )
+            SELECT
+                stats.total,
+                page_posts.id,
+                page_posts.title,
+                page_posts.link,
+                page_posts.rss_url,
+                page_posts.blog_name,
+                page_posts.published_at,
+                page_posts.crawled_at
+            FROM stats
+            LEFT JOIN page_posts ON TRUE
+            ORDER BY page_posts.published_at DESC NULLS LAST, page_posts.id DESC NULLS LAST
+            """,
+            page_size,
+            (page - 1) * page_size,
+        )
+        total = rows[0]["total"] if rows else 0
+        rows = [row for row in rows if row["id"] is not None]
+        if not rows and page == 1 and total > 0:
+            total = await refresh_post_stats(connection)
+            rows = await connection.fetch(
+                """
+                SELECT id, title, link, rss_url, blog_name, published_at, crawled_at
+                FROM posts
+                WHERE published_at <= NOW()
+                ORDER BY published_at DESC, id DESC
+                LIMIT $1
+                """,
+                page_size,
+            )
+
+    total = total or 0
+    rows = rows or []
     total_pages = max(ceil(total / page_size), 1)
     return {
         "page": page,
@@ -109,6 +173,21 @@ async def list_posts(connection: asyncpg.Connection, page: int, page_size: int) 
             for row in rows
         ],
     }
+
+
+async def refresh_post_stats(connection: asyncpg.Connection) -> int:
+    total = await connection.fetchval("SELECT COUNT(*) FROM posts WHERE published_at <= NOW()")
+    await connection.execute(
+        """
+        INSERT INTO post_stats (id, total_visible_posts, refreshed_at)
+        VALUES (1, $1, NOW())
+        ON CONFLICT (id) DO UPDATE SET
+            total_visible_posts = EXCLUDED.total_visible_posts,
+            refreshed_at = EXCLUDED.refreshed_at
+        """,
+        total,
+    )
+    return total
 
 
 async def create_crawl_run(connection: asyncpg.Connection) -> int:

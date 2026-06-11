@@ -97,9 +97,10 @@ async def public_config() -> dict:
 async def posts(
     page: int = Query(default=1, ge=1),
     pageSize: int = Query(default=settings.page_size, ge=1, le=100),
+    q: str = Query(default="", max_length=200),
 ) -> dict:
     async with db.acquire() as connection:
-        return await list_posts(connection, page, pageSize)
+        return await list_posts(connection, page, pageSize, q)
 
 
 @app.post("/api/admin/crawl")

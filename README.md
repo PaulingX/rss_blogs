@@ -72,6 +72,7 @@ docker compose logs app --tail 120
 - `RSS_CONCURRENCY`: RSS 抓取并发数。
 - `RSS_TIMEOUT_SECONDS`: 单个 RSS 请求超时。
 - `CRAWL_RECENT_DAYS`: 只采集最近多少天内发布的文章，默认 `10`。
+- `FILTER_BLOGS`: 采集时跳过的博客名称，多个值用英文逗号分隔；名称需要匹配上游 CSV 中的博客名，例如 `博客A,博客B`。
 
 ## 网络排查
 
@@ -83,7 +84,9 @@ docker compose logs app --tail 120
 
 ## API
 
-`GET /api/posts?page=1&pageSize=20`
+`GET /api/posts?page=1&pageSize=20&q=关键词`
+
+`q` 可选，按文章标题进行 `LIKE` 搜索。
 
 ```json
 {

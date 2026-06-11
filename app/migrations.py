@@ -35,6 +35,22 @@ CREATE TABLE IF NOT EXISTS crawl_runs (
     posts_inserted INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS post_stats (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    total_visible_posts BIGINT NOT NULL DEFAULT 0,
+    refreshed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO post_stats (id, total_visible_posts, refreshed_at)
+VALUES (
+    1,
+    (SELECT COUNT(*) FROM posts WHERE published_at <= NOW()),
+    NOW()
+)
+ON CONFLICT (id) DO UPDATE SET
+    total_visible_posts = EXCLUDED.total_visible_posts,
+    refreshed_at = EXCLUDED.refreshed_at;
+
 CREATE INDEX IF NOT EXISTS idx_posts_published_at ON posts (published_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_crawled_at ON posts (crawled_at DESC);
 CREATE INDEX IF NOT EXISTS idx_blogs_active ON blogs (active);

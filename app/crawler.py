@@ -19,6 +19,7 @@ from app.repository import (
     create_crawl_run,
     finish_crawl_run,
     insert_posts,
+    refresh_post_stats,
     upsert_blogs,
 )
 
@@ -47,6 +48,17 @@ def parse_blog_csv(content: str) -> list[Blog]:
         tags = [tag.strip() for tag in raw_tags.split(";") if tag.strip()]
         blogs.append(Blog(name=name, site_url=site_url, rss_url=rss_url, tags=tags))
     return blogs
+
+
+def _normalize_filter_value(value: str) -> str:
+    return value.strip().lower()
+
+
+def filter_blogs(blogs: list[Blog], filtered_blog_names: list[str]) -> list[Blog]:
+    filters = {_normalize_filter_value(value) for value in filtered_blog_names if value.strip()}
+    if not filters:
+        return blogs
+    return [blog for blog in blogs if _normalize_filter_value(blog.name) not in filters]
 
 
 def _parse_datetime(entry: Any) -> datetime | None:
@@ -131,6 +143,7 @@ async def crawl_once(database: Database, settings: Settings) -> CrawlResult:
         async with httpx.AsyncClient(timeout=timeout, headers={"User-Agent": "IndependentBlogTimes/1.0"}) as client:
             csv_content = await _fetch_text(client, settings.source_csv_url)
             blogs = parse_blog_csv(csv_content)
+            blogs = filter_blogs(blogs, settings.filtered_blogs)
             blogs_seen = len(blogs)
 
             async with database.acquire() as connection:
@@ -149,6 +162,7 @@ async def crawl_once(database: Database, settings: Settings) -> CrawlResult:
 
         async with database.acquire() as connection:
             posts_inserted = await insert_posts(connection, all_posts, blog_ids_by_rss)
+            await refresh_post_stats(connection)
 
         if errors:
             status = "partial"

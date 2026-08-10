@@ -1,0 +1,228 @@
+<!doctype html>
+<!-- 后台管理 dashboard:竖向侧边栏 + 双视图(RSS 列表 / 失败重试) -->
+<html lang="zh-Hans">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>后台管理 · Independent Blog Times</title>
+    <link rel="icon" href="/static/logo.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- 纸面报刊主题字体 -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Source+Serif+4:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Tailwind CDN:免前端构建链 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body class="bg-paper text-ink min-h-screen">
+    <!-- 整体布局:左侧竖向导航 + 右侧主内容区 -->
+    <div class="flex min-h-screen">
+      <!-- ===== 竖向侧边栏 ===== -->
+      <aside class="w-56 shrink-0 border-r border-ink/20 bg-paper/60 flex flex-col">
+        <!-- 品牌区 -->
+        <div class="border-b border-ink/10 px-5 py-6">
+          <div class="text-[0.65rem] uppercase tracking-[0.4em] text-ink/50">Admin</div>
+          <h1 class="mt-2 font-display text-2xl leading-tight">Blog Times</h1>
+        </div>
+
+        <!-- 导航项:通过 data-view 切换视图 -->
+        <nav class="flex-1 py-4">
+          <button data-view="rss" class="nav-item nav-item-active w-full px-5 py-3 text-left text-sm">
+            <span class="block text-[0.65rem] uppercase tracking-[0.3em] text-ink/50">01</span>
+            <span class="mt-1 block">RSS 列表</span>
+          </button>
+          <button data-view="failures" class="nav-item w-full px-5 py-3 text-left text-sm">
+            <span class="block text-[0.65rem] uppercase tracking-[0.3em] text-ink/50">02</span>
+            <span class="mt-1 block">失败重试</span>
+          </button>
+        </nav>
+
+        <!-- 侧边栏底部:立即同步 + 登出 + 回首页 -->
+        <div class="border-t border-ink/10 p-4 space-y-2">
+          <button id="side-crawl" class="w-full border border-ink/30 bg-ink px-3 py-2 text-[0.65rem] uppercase tracking-[0.3em] text-paper hover:bg-ink/80 disabled:opacity-50">
+            立即同步
+          </button>
+          <a href="/" class="block border border-ink/20 px-3 py-2 text-center text-[0.65rem] uppercase tracking-[0.3em] text-ink/60 hover:border-ink/40 hover:text-ink">
+            返回首页
+          </a>
+          <button id="side-logout" class="w-full border border-ink/20 px-3 py-2 text-[0.65rem] uppercase tracking-[0.3em] text-ink/60 hover:border-ink/40 hover:text-ink">
+            登出
+          </button>
+        </div>
+      </aside>
+
+      <!-- ===== 主内容区 ===== -->
+      <main class="flex-1 min-w-0">
+        <!-- 顶部状态条 -->
+        <header class="border-b border-ink/15 px-8 py-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="view-title" class="font-display text-2xl">RSS 列表</h2>
+              <p id="view-subtitle" class="mt-1 text-xs text-ink/50">管理所有 RSS 源:添加、修改、启用/禁用。</p>
+            </div>
+            <!-- 状态指示 -->
+            <div class="flex flex-wrap items-center gap-4 text-xs text-ink/60">
+              <span id="status-running">读取状态中...</span>
+              <span id="status-last">—</span>
+              <span id="status-pending">—</span>
+            </div>
+          </div>
+        </header>
+
+        <!-- ===== 视图 1:RSS 列表 ===== -->
+        <section id="view-rss" class="px-8 py-6">
+          <!-- 操作栏:添加按钮 + 过滤 -->
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <button id="btn-add-rss" class="border border-ink/30 bg-ink px-4 py-2 text-[0.7rem] uppercase tracking-[0.3em] text-paper hover:bg-ink/80">
+                + 添加 RSS
+              </button>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <!-- 搜索框 -->
+              <input id="rss-search" type="search" placeholder="按名称/URL 搜索"
+                class="border border-ink/20 bg-white/40 px-3 py-1.5 text-sm outline-none focus:border-ink/50 w-56" />
+              <!-- 启用状态过滤 -->
+              <select id="rss-active-filter" class="border border-ink/20 bg-white/40 px-2 py-1.5 text-xs text-ink/70">
+                <option value="">全部状态</option>
+                <option value="true">已启用</option>
+                <option value="false">已禁用</option>
+              </select>
+              <button id="rss-search-btn" class="border border-ink/20 px-3 py-1.5 text-[0.65rem] uppercase tracking-[0.2em] hover:border-ink/40">
+                查询
+              </button>
+            </div>
+          </div>
+
+          <!-- RSS 列表表格 -->
+          <div class="overflow-x-auto border border-ink/10 bg-white/30">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-white/40 text-[0.65rem] uppercase tracking-[0.2em] text-ink/60">
+                <tr>
+                  <th class="px-3 py-2">博客名称</th>
+                  <th class="px-3 py-2">站点地址</th>
+                  <th class="px-3 py-2">RSS 地址</th>
+                  <th class="px-3 py-2">标签</th>
+                  <th class="px-3 py-2">来源</th>
+                  <th class="px-3 py-2">状态</th>
+                  <th class="px-3 py-2 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="rss-body" class="divide-y divide-ink/10"></tbody>
+            </table>
+          </div>
+          <div id="rss-empty" class="hidden border border-dashed border-ink/20 bg-white/30 py-8 text-center text-xs text-ink/50">
+            暂无 RSS 数据
+          </div>
+
+          <!-- RSS 列表分页 -->
+          <div class="mt-4 flex items-center justify-end gap-2 text-xs text-ink/60">
+            <button id="rss-prev" class="border border-ink/20 px-3 py-1 hover:border-ink/40 disabled:opacity-40">上一页</button>
+            <span id="rss-page">第 1 页</span>
+            <button id="rss-next" class="border border-ink/20 px-3 py-1 hover:border-ink/40 disabled:opacity-40">下一页</button>
+          </div>
+        </section>
+
+        <!-- ===== 视图 2:失败重试列表 ===== -->
+        <section id="view-failures" class="hidden px-8 py-6">
+          <!-- 操作栏:状态过滤 + 全部重试 -->
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-ink/50">列表展示抓取失败的 RSS,可单条重试或一键全部重试。</div>
+            <div class="flex items-center gap-2">
+              <select id="failures-filter" class="border border-ink/20 bg-white/40 px-2 py-1.5 text-xs text-ink/70">
+                <option value="">全部</option>
+                <option value="pending" selected>待重试</option>
+                <option value="retrying">重试中</option>
+                <option value="resolved">已恢复</option>
+              </select>
+              <button id="retry-all" class="border border-ink/30 bg-ink px-3 py-1.5 text-[0.65rem] uppercase tracking-[0.2em] text-paper hover:bg-ink/80 disabled:opacity-50">
+                全部重试
+              </button>
+            </div>
+          </div>
+
+          <!-- 失败记录表格 -->
+          <div class="overflow-x-auto border border-ink/10 bg-white/30">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-white/40 text-[0.65rem] uppercase tracking-[0.2em] text-ink/60">
+                <tr>
+                  <th class="px-3 py-2">博客</th>
+                  <th class="px-3 py-2">RSS</th>
+                  <th class="px-3 py-2">错误</th>
+                  <th class="px-3 py-2">失败时间</th>
+                  <th class="px-3 py-2">状态</th>
+                  <th class="px-3 py-2 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="failures-body" class="divide-y divide-ink/10"></tbody>
+            </table>
+          </div>
+          <div id="failures-empty" class="hidden border border-dashed border-ink/20 bg-white/30 py-8 text-center text-xs text-ink/50">
+            暂无失败记录
+          </div>
+
+          <!-- 失败列表分页 -->
+          <div class="mt-4 flex items-center justify-end gap-2 text-xs text-ink/60">
+            <button id="failures-prev" class="border border-ink/20 px-3 py-1 hover:border-ink/40 disabled:opacity-40">上一页</button>
+            <span id="failures-page">第 1 页</span>
+            <button id="failures-next" class="border border-ink/20 px-3 py-1 hover:border-ink/40 disabled:opacity-40">下一页</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ===== RSS 添加/编辑模态框 ===== -->
+    <div id="rss-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
+      <div class="w-full max-w-md border border-ink/20 bg-paper px-6 py-6">
+        <!-- 模态框标题 -->
+        <div class="mb-4 flex items-center justify-between border-b border-ink/10 pb-3">
+          <h3 id="rss-modal-title" class="font-display text-lg">添加 RSS</h3>
+          <button id="rss-modal-close" class="text-ink/50 hover:text-ink text-xl leading-none">×</button>
+        </div>
+        <!-- 表单 -->
+        <form id="rss-modal-form" class="space-y-3">
+          <input type="hidden" id="rss-modal-id" />
+          <div>
+            <label class="block text-[0.65rem] uppercase tracking-[0.2em] text-ink/60">博客名称</label>
+            <input id="rss-modal-name" type="text" required
+              class="mt-1 block w-full border border-ink/20 bg-white/40 px-3 py-2 text-sm outline-none focus:border-ink/50" />
+          </div>
+          <div>
+            <label class="block text-[0.65rem] uppercase tracking-[0.2em] text-ink/60">站点地址</label>
+            <input id="rss-modal-site" type="url" required placeholder="https://"
+              class="mt-1 block w-full border border-ink/20 bg-white/40 px-3 py-2 text-sm outline-none focus:border-ink/50" />
+          </div>
+          <div>
+            <label class="block text-[0.65rem] uppercase tracking-[0.2em] text-ink/60">RSS 地址</label>
+            <input id="rss-modal-rss" type="url" required placeholder="https://"
+              class="mt-1 block w-full border border-ink/20 bg-white/40 px-3 py-2 text-sm outline-none focus:border-ink/50" />
+          </div>
+          <div>
+            <label class="block text-[0.65rem] uppercase tracking-[0.2em] text-ink/60">标签(分号分隔)</label>
+            <input id="rss-modal-tags" type="text"
+              class="mt-1 block w-full border border-ink/20 bg-white/40 px-3 py-2 text-sm outline-none focus:border-ink/50" />
+          </div>
+          <!-- 错误提示 -->
+          <p id="rss-modal-error" class="hidden border border-dashed border-ink/30 bg-white/40 px-3 py-2 text-xs text-ink/70"></p>
+          <!-- 操作按钮 -->
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" id="rss-modal-cancel"
+              class="border border-ink/20 px-4 py-2 text-[0.7rem] uppercase tracking-[0.3em] text-ink/60 hover:border-ink/40">
+              取消
+            </button>
+            <button type="submit" id="rss-modal-submit"
+              class="border border-ink/30 bg-ink px-4 py-2 text-[0.7rem] uppercase tracking-[0.3em] text-paper hover:bg-ink/80 disabled:opacity-50">
+              保存
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 后台逻辑脚本 -->
+    <script src="/static/admin.js"></script>
+  </body>
+</html>

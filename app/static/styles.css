@@ -129,3 +129,71 @@ button:disabled {
     text-align: left;
   }
 }
+
+/* ===== 后台管理页面专用样式 ===== */
+
+/* 失败记录状态标签:不同状态对应不同颜色 */
+.status-pill {
+  display: inline-block;
+  font-size: 0.65rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border: 1px solid rgba(17, 17, 17, 0.2);
+  border-radius: 2px;
+  color: rgba(17, 17, 17, 0.7);
+}
+
+.status-pill[data-status="pending"] {
+  border-color: rgba(180, 60, 30, 0.4);
+  color: rgba(180, 60, 30, 0.85);
+}
+
+.status-pill[data-status="retrying"] {
+  border-color: rgba(180, 120, 30, 0.4);
+  color: rgba(180, 120, 30, 0.85);
+}
+
+.status-pill[data-status="resolved"] {
+  border-color: rgba(40, 120, 60, 0.4);
+  color: rgba(40, 120, 60, 0.85);
+}
+
+/* ===== 侧边栏导航项 ===== */
+
+.nav-item {
+  border-left: 2px solid transparent;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.nav-item:hover {
+  background-color: rgba(17, 17, 17, 0.04);
+}
+
+.nav-item-active {
+  border-left-color: var(--ink);
+  background-color: rgba(17, 17, 17, 0.06);
+}
+
+/* ===== RSS 来源标签(手动 / CSV) ===== */
+
+.source-pill {
+  display: inline-block;
+  font-size: 0.6rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border: 1px solid rgba(17, 17, 17, 0.2);
+  border-radius: 2px;
+  color: rgba(17, 17, 17, 0.7);
+}
+
+.source-pill.source-manual {
+  border-color: rgba(40, 120, 180, 0.4);
+  color: rgba(40, 120, 180, 0.85);
+}
+
+.source-pill.source-csv {
+  border-color: rgba(120, 120, 120, 0.35);
+  color: rgba(120, 120, 120, 0.85);
+}

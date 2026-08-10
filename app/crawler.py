@@ -15,10 +15,14 @@ from app.config import Settings
 from app.db import Database
 from app.repository import (
     Blog,
+    CrawlFailure,
     Post,
     create_crawl_run,
     finish_crawl_run,
     insert_posts,
+    list_active_manual_blogs,
+    mark_failures_resolved_by_rss,
+    record_crawl_failures,
     refresh_post_stats,
     upsert_blogs,
 )
@@ -114,19 +118,30 @@ async def _fetch_feed_posts(
     semaphore: asyncio.Semaphore,
     blog: Blog,
     settings: Settings,
-) -> tuple[list[Post], Exception | None]:
+) -> tuple[Blog, list[Post], Exception | None]:
+    """抓取单个博客 RSS,返回 (blog, posts, error) 三元组。
+
+    error 非 None 时表示抓取失败,posts 为空列表。
+    携带 blog 便于上层记录失败时知道是哪个博客。
+    """
     async with semaphore:
         try:
             response = await client.get(blog.rss_url, follow_redirects=True)
             response.raise_for_status()
             now = datetime.now(timezone.utc)
             cutoff = now - timedelta(days=max(settings.crawl_recent_days, 1))
-            return parse_feed_posts(response.content, blog, cutoff, now), None
+            return blog, parse_feed_posts(response.content, blog, cutoff, now), None
         except Exception as exc:  # RSS feeds fail often; keep the crawl moving.
-            return [], exc
+            return blog, [], exc
 
 
 async def crawl_once(database: Database, settings: Settings) -> CrawlResult:
+    """执行一次完整采集:CSV 博客 + 后台手动添加的博客。
+
+    与原实现相比:
+    - 合并 ``added_manually=TRUE`` 的博客进抓取列表;
+    - 持久化每条抓取失败到 ``crawl_failures`` 表,供后台重试。
+    """
     async with database.acquire() as connection:
         run_id = await create_crawl_run(connection)
 
@@ -140,29 +155,52 @@ async def crawl_once(database: Database, settings: Settings) -> CrawlResult:
 
     try:
         timeout = httpx.Timeout(settings.rss_timeout_seconds)
-        async with httpx.AsyncClient(timeout=timeout, headers={"User-Agent": "IndependentBlogTimes/1.0"}) as client:
+        async with httpx.AsyncClient(
+            timeout=timeout, headers={"User-Agent": "IndependentBlogTimes/1.0"}
+        ) as client:
             csv_content = await _fetch_text(client, settings.source_csv_url)
             blogs = parse_blog_csv(csv_content)
             blogs = filter_blogs(blogs, settings.filtered_blogs)
-            blogs_seen = len(blogs)
 
+            # 合并后台手动添加的博客,按 rss_url 去重
             async with database.acquire() as connection:
+                existing_rss = {b.rss_url for b in blogs}
+                manual_blogs = await list_active_manual_blogs(connection)
+                for mb in manual_blogs:
+                    if mb.rss_url not in existing_rss:
+                        blogs.append(mb)
+                        existing_rss.add(mb.rss_url)
+                # upsert CSV 博客(手动添加的已经存在,这里只更新基本信息)
                 blog_ids_by_rss = await upsert_blogs(connection, blogs)
+
+            blogs_seen = len(blogs)
 
             semaphore = asyncio.Semaphore(settings.rss_concurrency)
             tasks = [_fetch_feed_posts(client, semaphore, blog, settings) for blog in blogs]
             results = await asyncio.gather(*tasks)
 
         all_posts: list[Post] = []
-        for posts, error in results:
+        failures: list[CrawlFailure] = []
+        for blog, posts, error in results:
             if error is not None:
                 errors += 1
+                failures.append(
+                    CrawlFailure(
+                        rss_url=blog.rss_url,
+                        blog_name=blog.name,
+                        error_message=f"{type(error).__name__}: {error}",
+                        blog_id=blog_ids_by_rss.get(blog.rss_url),
+                    )
+                )
             all_posts.extend(posts)
         posts_seen = len(all_posts)
 
         async with database.acquire() as connection:
             posts_inserted = await insert_posts(connection, all_posts, blog_ids_by_rss)
             await refresh_post_stats(connection)
+            # 持久化失败记录(如有)
+            if failures:
+                await record_crawl_failures(connection, run_id, failures)
 
         if errors:
             status = "partial"
@@ -197,3 +235,59 @@ async def crawl_once(database: Database, settings: Settings) -> CrawlResult:
         posts_inserted=posts_inserted,
         errors=errors,
     )
+
+
+async def crawl_specific_blogs(
+    database: Database,
+    settings: Settings,
+    blogs: list[Blog],
+) -> dict:
+    """重试抓取指定博客列表(用于失败重试)。
+
+    与完整 crawl_once 的区别:
+    - 不刷新上游 CSV;
+    - 不创建新的 crawl_run(失败重试不计入主流程统计);
+    - 成功的博客对应的 pending 失败记录会被标记为 resolved;
+    - 仍失败的记录保留 pending 状态,retries 会在重试入口处递增。
+    """
+    if not blogs:
+        return {"ok": True, "blogs": 0, "posts_inserted": 0, "failed": 0}
+
+    timeout = httpx.Timeout(settings.rss_timeout_seconds)
+    async with httpx.AsyncClient(
+        timeout=timeout, headers={"User-Agent": "IndependentBlogTimes/1.0"}
+    ) as client:
+        semaphore = asyncio.Semaphore(settings.rss_concurrency)
+        tasks = [_fetch_feed_posts(client, semaphore, blog, settings) for blog in blogs]
+        results = await asyncio.gather(*tasks)
+
+    all_posts: list[Post] = []
+    succeeded_rss: list[str] = []
+    failed_rss: list[str] = []
+    for blog, posts, error in results:
+        if error is not None:
+            logger.warning("retry failed for %s: %s", blog.rss_url, error)
+            failed_rss.append(blog.rss_url)
+        else:
+            succeeded_rss.append(blog.rss_url)
+            all_posts.extend(posts)
+
+    posts_inserted = 0
+    async with database.acquire() as connection:
+        # upsert 这批博客以获取 blog_id(若已存在则保持)
+        blog_ids_by_rss = await upsert_blogs(connection, blogs)
+        if all_posts:
+            posts_inserted = await insert_posts(connection, all_posts, blog_ids_by_rss)
+            await refresh_post_stats(connection)
+        # 重试成功的 rss,把所有 pending 失败标记为 resolved
+        if succeeded_rss:
+            await mark_failures_resolved_by_rss(connection, succeeded_rss)
+
+    return {
+        "ok": True,
+        "blogs": len(blogs),
+        "posts_inserted": posts_inserted,
+        "failed": len(failed_rss),
+        "failed_rss": failed_rss,
+        "succeeded_rss": succeeded_rss,
+    }

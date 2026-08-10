@@ -20,7 +20,12 @@ class Settings(BaseSettings):
         alias="SOURCE_CSV_URL",
     )
     crawl_interval_minutes: int = Field(default=360, alias="CRAWL_INTERVAL_MINUTES")
+    # 手动采集接口令牌;同时复用为会话签名密钥
     admin_token: str = Field(default="change-me", alias="ADMIN_TOKEN")
+    # 后台管理登录用户名
+    admin_username: str = Field(default="admin", alias="ADMIN_USERNAME")
+    # 后台管理登录密码(明文比对,符合"简单登录"要求)
+    admin_password: str = Field(default="change-me", alias="ADMIN_PASSWORD")
     page_size: int = Field(default=20, alias="PAGE_SIZE")
     rss_concurrency: int = Field(default=8, alias="RSS_CONCURRENCY")
     rss_timeout_seconds: float = Field(default=15.0, alias="RSS_TIMEOUT_SECONDS")

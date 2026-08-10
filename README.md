@@ -45,6 +45,7 @@ docker compose up --build -d
 
 - 首页：http://localhost:8000/
 - 健康检查：http://localhost:8000/api/health
+- 后台管理：http://localhost:8000/admin (需登录)
 
 手动触发采集：
 
@@ -60,6 +61,40 @@ docker compose logs app --tail 120
 
 本地非 Docker 启动时，直接查看当前终端中的 Uvicorn 日志。
 
+## 后台管理
+
+项目内置一个简单的后台管理页面，用于添加 RSS、立即同步、查看同步失败列表并对失败项重试。
+
+- 入口：`/admin`，未登录会跳转到 `/admin/login`。
+- 登录账号与密码在 `.env` 中配置：
+
+  - `ADMIN_USERNAME`: 登录用户名，默认 `admin`。
+  - `ADMIN_PASSWORD`: 登录密码，默认 `change-me`，**生产环境务必修改**。
+  - `ADMIN_TOKEN`: 同时作为会话签名密钥与历史 token 鉴权备用值。
+
+- 登录后浏览器会获得一个 12 小时有效的签名 cookie（基于 HMAC-SHA256，零新增依赖）。
+
+后台功能：
+
+1. **添加 RSS**：填写博客名、站点地址、RSS 地址、标签后提交，会在数据库中标记 `added_manually=TRUE`，并在下次定时采集时一并抓取。
+2. **立即同步**：触发一次完整采集（CSV + 手动添加的博客），异步执行，立即返回。
+3. **同步失败列表**：分页展示抓取失败的 RSS，可按状态（待重试 / 重试中 / 已恢复）过滤。
+4. **失败重试**：每条失败记录可单条重试，也支持"全部重试"。
+
+失败记录存储在 `crawl_failures` 表中，字段包括 `rss_url`、`blog_name`、`error_message`、`failed_at`、`retried_at`、`status`、`retries`。
+
+后台 API（除 `/api/admin/login` 外均需登录 cookie）：
+
+- `POST /api/admin/login` — 登录，返回 cookie。
+- `POST /api/admin/logout` — 登出，清除 cookie。
+- `GET  /api/admin/status` — 当前是否在抓取、最近一次 run、待重试失败数。
+- `POST /api/admin/crawl` — 立即同步（异步）。
+- `POST /api/admin/blogs` — 添加 RSS。
+- `GET  /api/admin/blogs` — 列出手动添加的博客。
+- `GET  /api/admin/failures?status=pending&page=1` — 失败列表（分页）。
+- `POST /api/admin/failures/{id}/retry` — 重试单条失败。
+- `POST /api/admin/failures/retry-all` — 重试全部 pending 失败。
+
 ## 配置
 
 复制 `.env.example` 为 `.env`，或通过进程环境变量调整。Docker Compose 会读取 `.env`，但不会创建 PostgreSQL：
@@ -67,7 +102,9 @@ docker compose logs app --tail 120
 - `DATABASE_URL`: PostgreSQL 连接串。
 - `SOURCE_CSV_URL`: 上游博客清单 CSV。
 - `CRAWL_INTERVAL_MINUTES`: 自动采集间隔。
-- `ADMIN_TOKEN`: 手动采集接口令牌。
+- `ADMIN_TOKEN`: 手动采集接口令牌,同时复用为后台会话签名密钥。
+- `ADMIN_USERNAME`: 后台登录用户名,默认 `admin`。
+- `ADMIN_PASSWORD`: 后台登录密码,默认 `change-me`,**生产环境务必修改**。
 - `PAGE_SIZE`: 默认分页大小。
 - `RSS_CONCURRENCY`: RSS 抓取并发数。
 - `RSS_TIMEOUT_SECONDS`: 单个 RSS 请求超时。

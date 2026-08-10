@@ -1,0 +1,5 @@
+# .opencode
+ignore:
+  # 精确忽略根目录单个配置文件
+  - ".env"
+context_window_limit: 128000
